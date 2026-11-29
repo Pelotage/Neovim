@@ -11,6 +11,7 @@ return {
         python = { "black", "isort" },
         java = { "google-java-format" },
         lua = { "stylua" },
+        rust = { "rustfmt" },
         javascript = { "prettier" },
         typescript = { "prettier" },
         json = { "prettier" },

@@ -20,13 +20,6 @@ return {
         { 'folke/neodev.nvim',                opts = {} },
     },
     config = function()
-        -- Require lspconfig at the beginning of the config function
-        local lspconfig = require('lspconfig')
-
-        -- IMPORTANT: Completely disable lspconfig's jdtls to prevent conflicts
-        lspconfig.jdtls = nil
-        lspconfig.configs.jdtls = nil
-
         -- Define capabilities and attach functions
         local lsp_capabilities = require('cmp_nvim_lsp').default_capabilities()
 
@@ -107,40 +100,17 @@ return {
             },
         })
 
-        require('mason-lspconfig').setup({
-            -- Install these LSPs automatically
-            ensure_installed = {
-                -- 'bashls', -- requires npm to be installed
-                -- 'cssls', -- requires npm to be installed
-                -- 'html', -- requires npm to be installed
-                'lua_ls',
-                'pylsp', -- Python LSP server (python-lsp-server)
-                'jdtls', -- Java Language Server
-                -- 'jsonls', -- requires npm to be installed
-                'lemminx',
-                'marksman',
-                'quick_lint_js',
-                'clangd', -- C/C++ LSP server
-                -- 'tsserver', -- requires npm to be installed
-                -- 'yamlls', -- requires npm to be installed
-            },
-            handlers = {
-                function(server_name)
-                    if server_name ~= "jdtls" then
-                        -- Default setup for all servers
-                        lspconfig[server_name].setup({
-                            on_attach = lsp_attach,
-                            capabilities = lsp_capabilities,
-                        })
-                    end
-                end,
-            },
+        -- Shared settings for every server started via vim.lsp.enable (mason-lspconfig auto-enables installed ones).
+        -- lsp_attach runs from LspAttach rather than on_attach, because a server's own on_attach would replace ours.
+        vim.lsp.config('*', { capabilities = lsp_capabilities })
+        vim.api.nvim_create_autocmd('LspAttach', {
+            callback = function(args)
+                lsp_attach(vim.lsp.get_client_by_id(args.data.client_id), args.buf)
+            end,
         })
 
         -- Lua LSP settings
-        lspconfig.lua_ls.setup {
-            on_attach = lsp_attach,
-            capabilities = lsp_capabilities,
+        vim.lsp.config('lua_ls', {
             settings = {
                 Lua = {
                     diagnostics = {
@@ -157,12 +127,10 @@ return {
                     },
                 },
             },
-        }
+        })
 
         -- Python LSP settings (python-lsp-server)
-        lspconfig.pylsp.setup {
-            on_attach = lsp_attach,
-            capabilities = lsp_capabilities,
+        vim.lsp.config('pylsp', {
             settings = {
                 pylsp = {
                     plugins = {
@@ -181,12 +149,10 @@ return {
                     }
                 }
             },
-        }
+        })
 
         -- C/C++ LSP settings (clangd)
-        lspconfig.clangd.setup {
-            on_attach = lsp_attach,
-            capabilities = lsp_capabilities,
+        vim.lsp.config('clangd', {
             cmd = {
                 "clangd",
                 "--background-index",
@@ -198,34 +164,59 @@ return {
             init_options = {
                 clangdFileStatus = true,
             },
-        }
-        local jdtls_ok, jdtls = pcall(require, 'jdtls')
-        if jdtls_ok then
-            local root_markers = { 'pom.xml', 'build.gradle', '.git' }
-            local root_dir = require('jdtls.setup').find_root(root_markers)
+        })
 
-            if root_dir then
-                local workspace_dir = vim.fn.stdpath('data') .. '/jdtls_workspaces/' ..
-                    vim.fn.fnamemodify(root_dir, ':p:h:t')
+        -- Rust LSP settings (rust-analyzer from rustup, not mason, so it matches your toolchain)
+        vim.lsp.config('rust_analyzer', {
+            settings = {
+                ['rust-analyzer'] = {
+                    check = { command = 'clippy' }, -- clippy lints on save
+                    cargo = { allFeatures = true },
+                },
+            },
+        })
+        vim.lsp.enable('rust_analyzer') -- not installed by mason, so enable it ourselves
 
-                local config = {
-                    cmd = { 'jdtls', workspace_dir },
-                    root_dir = root_dir,
-                    capabilities = lsp_capabilities,
-                    on_attach = lsp_attach,
-                }
+        require('mason-lspconfig').setup({
+            -- Install these LSPs automatically
+            ensure_installed = {
+                -- 'bashls', -- requires npm to be installed
+                -- 'cssls', -- requires npm to be installed
+                -- 'html', -- requires npm to be installed
+                'lua_ls',
+                'pylsp', -- Python LSP server (python-lsp-server)
+                'jdtls', -- Java Language Server
+                -- 'jsonls', -- requires npm to be installed
+                'lemminx',
+                'marksman',
+                'quick_lint_js',
+                'clangd', -- C/C++ LSP server
+                -- 'tsserver', -- requires npm to be installed
+                -- 'yamlls', -- requires npm to be installed
+            },
+            -- mason-lspconfig v2 auto-starts installed servers; jdtls is started by nvim-jdtls below,
+            -- so letting it auto-start too would launch a second, conflicting jdtls
+            automatic_enable = { exclude = { 'jdtls' } },
+        })
 
-                -- Automatically start jdtls when opening a Java file
-                vim.api.nvim_create_autocmd("FileType", {
-                    pattern = "java",
-                    callback = function()
-                        require('jdtls').start_or_attach(config)
-                    end,
-                })
-            else
-                vim.notify("No project root found for jdtls", vim.log.levels.WARN)
-            end
+        -- Start jdtls when a Java file opens, with the root found from that file (not from startup cwd)
+        local function start_jdtls(bufnr)
+            local root_dir = vim.fs.root(bufnr, { 'pom.xml', 'build.gradle', 'build.gradle.kts', '.git' })
+                or vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr)) -- lone .java file
+            local workspace_dir = vim.fn.stdpath('data') .. '/jdtls_workspaces/' ..
+                vim.fn.fnamemodify(root_dir, ':p:h:t')
+            require('jdtls').start_or_attach({
+                cmd = { 'jdtls', '-data', workspace_dir },
+                root_dir = root_dir,
+                capabilities = lsp_capabilities, -- lsp_attach runs via the LspAttach autocmd
+            })
         end
+        vim.api.nvim_create_autocmd("FileType", {
+            pattern = "java",
+            callback = function(args) start_jdtls(args.buf) end,
+        })
+        -- lspconfig loads lazily, so a Java file opened at startup already fired FileType
+        if vim.bo.filetype == 'java' then start_jdtls(0) end
         -- Globally configure all LSP floating preview popups (like hover, signature help, etc)
         local open_floating_preview = vim.lsp.util.open_floating_preview
         function vim.lsp.util.open_floating_preview(contents, syntax, opts, ...)

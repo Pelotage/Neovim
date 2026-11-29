@@ -2,7 +2,7 @@
 return {
   -- https://github.com/nvim-treesitter/nvim-treesitter
   'nvim-treesitter/nvim-treesitter',
-  event = 'VeryLazy',
+  lazy = false, -- nvim-treesitter doesn't support lazy-loading; files opened at startup need parsers
   dependencies = {
     -- https://github.com/nvim-treesitter/nvim-treesitter-textobjects
     'nvim-treesitter/nvim-treesitter-textobjects',
@@ -16,6 +16,10 @@ return {
     auto_install = true, -- automatically install syntax support when entering new file type buffer
     ensure_installed = {
       'lua',
+      'rust',
+      'toml', -- Cargo.toml
+      'markdown',
+      'markdown_inline',
     },
   },
   config = function (_, opts)
