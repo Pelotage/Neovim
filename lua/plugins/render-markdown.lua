@@ -11,7 +11,4 @@ return {
     -- math ($...$ and $$...$$) is converted to unicode by the first converter found on PATH
     latex = { enabled = true },
   },
-  keys = {
-    { '<leader>mr', '<cmd>RenderMarkdown toggle<cr>', desc = 'Toggle rendered markdown' },
-  },
 }

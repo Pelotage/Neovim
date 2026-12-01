@@ -18,7 +18,4 @@ return {
       vim.g.mkdp_browserfunc = 'MkdpOpenWsl'
     end
   end,
-  keys = {
-    { '<leader>mp', '<cmd>MarkdownPreviewToggle<cr>', ft = 'markdown', desc = 'Toggle browser markdown preview' },
-  },
 }
